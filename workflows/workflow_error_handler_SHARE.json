@@ -1,0 +1,78 @@
+{
+  "name": "공통 · 에러 핸들러 → Discord",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "err-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__DISCORD_WEBHOOK_ERROR__",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"\\ud83d\\udea8 [워크플로우 오류] **{{ $json.workflow.name }}**\\n노드: {{ $json.execution.lastNodeExecuted }}\\n오류: {{ $json.execution.error.message }}\\n시각: {{ $now.format('yyyy-MM-dd HH:mm') }}\"\n}",
+        "options": {}
+      },
+      "id": "error-discord-alert",
+      "name": "Error Discord Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "content": "## 전역 에러 핸들러\\n- 감시 대상 워크플로우가 예기치 못하게 크래시하면 발동\\n- 각 워크플로우 Settings ▸ Error Workflow 에 이 워크플로우 지정\\n- 교체: __DISCORD_WEBHOOK_ERROR__ (별도 에러 채널 웹훅)",
+        "height": 110,
+        "width": 460
+      },
+      "id": "err-note",
+      "name": "안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Error Discord Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

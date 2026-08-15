@@ -1,0 +1,606 @@
+{
+  "name": "B · USGS 다이제스트 4.5-5.9",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "c3f30935-a6f4-4e59-896f-0ad1de402946",
+      "name": "Schedule Daily 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson",
+        "options": {}
+      },
+      "id": "a3c93e2d-88d1-489e-80af-3688a9a61d69",
+      "name": "USGS Fetch (day)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        384,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "features",
+        "options": {}
+      },
+      "id": "e0f28a66-2fa8-4bcc-ae0f-3ba88f77b464",
+      "name": "Split Quakes",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        160,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 한반도 중심과의 거리(km)·인근 플래그\nconst KOR={lat:36.5,lon:127.9};const R=6371,toRad=d=>d*Math.PI/180;\nfor(const item of $input.all()){\n  const c=item.json.geometry?.coordinates||[0,0,0];const [lon,lat]=c;\n  const a=Math.sin(toRad(lat-KOR.lat)/2)**2+Math.cos(toRad(KOR.lat))*Math.cos(toRad(lat))*Math.sin(toRad(lon-KOR.lon)/2)**2;\n  const dist=2*R*Math.asin(Math.sqrt(a));\n  item.json.distanceKm=Math.round(dist);item.json.nearKorea=dist<=1500;item.json.depthKm=c[2];\n}\nreturn $input.all();"
+      },
+      "id": "53afb4ba-5ed0-4072-8b26-d6f384d4b98b",
+      "name": "Flag Near Korea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.properties.mag }}",
+              "rightValue": 6,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              },
+              "id": "4ab695a9-931b-47de-9ced-5d96a1bbf0b8"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "48188b79-6934-4a92-a281-12c35b68ea70",
+      "name": "Filter 4.5-5.9",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        544,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/databases/__NOTION_QUAKE_DB_ID__/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __NOTION_TOKEN__"
+            },
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filter\": { \"property\": \"Event ID\", \"rich_text\": { \"equals\": \"{{ $json.id }}\" } },\n  \"page_size\": 1\n}",
+        "options": {}
+      },
+      "id": "3f3faa8c-d70e-41cf-9b43-97faa25d498f",
+      "name": "Notion Dedup Query",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.results.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "id": "7a7760f7-51ea-4abf-9e35-be1755c0b56b"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2c0b7f5b-f3a5-4151-837f-e090d7f3c1a3",
+      "name": "Is New?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "f607ac55-67e3-4224-a0d3-9e8a27bfc673",
+      "name": "Aggregate Day",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __GROQ_KEY__"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"너는 지진 속보 요약가다. 반드시 한국어로 정확히 3줄만 출력한다.\" },\n    { \"role\": \"user\", \"content\": {{ JSON.stringify($json.prompt) }} }\n  ]\n}\n",
+        "options": {}
+      },
+      "id": "a327470b-fb38-4e65-8af6-89e6c32ed269",
+      "name": "Groq Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        432
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/databases/__NOTION_QUAKE_DB_ID__/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __NOTION_TOKEN__"
+            },
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filter\": { \"and\": [ { \"property\": \"Category\", \"select\": { \"equals\": \"다이제스트(4.5-5.9)\" } }, { \"property\": \"Day\", \"date\": { \"equals\": \"{{ $now.format('yyyy-MM-dd') }}\" } } ] },\n  \"page_size\": 1\n}",
+        "options": {}
+      },
+      "id": "9506631b-8647-4206-a022-aca81c01998e",
+      "name": "Digest Exists Query",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1488,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.results.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "id": "6f109694-6f84-4c7d-9859-14893247ce23"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "189f2916-51ca-449b-ac66-b1e9d260c1b8",
+      "name": "Digest Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __NOTION_TOKEN__"
+            },
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"parent\": { \"database_id\": \"__NOTION_QUAKE_DB_ID__\" },\n  \"properties\": {\n    \"Name\": { \"title\": [{ \"text\": { \"content\": \"지진 다이제스트\" } }] },\n    \"Category\": { \"select\": { \"name\": \"다이제스트(4.5-5.9)\" } },\n    \"Day\": { \"date\": { \"start\": \"{{ $now.format('yyyy-MM-dd') }}\" } }\n  },\n  \"children\": [\n    { \"object\": \"block\", \"type\": \"callout\", \"callout\": { \"rich_text\": [{ \"text\": { \"content\": {{ JSON.stringify($('Groq Summary').item.json.choices[0].message.content) }} } }] } }\n  ]\n}",
+        "options": {}
+      },
+      "id": "0a119bbc-e564-4af4-8191-4660344f46f9",
+      "name": "Create Digest Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1904,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__DISCORD_WEBHOOK_QUAKE__",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"📄 지진 다이제스트 갱신 ({{ $now.format('yyyy-MM-dd') }})\",\n  \"embeds\": [{ \"description\": {{ JSON.stringify($('Groq Summary').item.json.choices[0].message.content) }} }]\n}",
+        "options": {}
+      },
+      "id": "d6e1fd1b-1ac3-4d24-9e60-a0684c82d4c7",
+      "name": "Discord Notify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        336
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "content": "## B · 다이제스트 4.5-5.9 (Groq · 무료 · 이미지 없음)\\n- 매일 09:00 4.5_day 피드 → 4.5~5.9만\\n- 그날 페이지 없으면 생성, 있으면 본문 append\\n- 교체: __GROQ_KEY__ / __NOTION_TOKEN__ / __NOTION_QUAKE_DB_ID__ / __DISCORD_WEBHOOK_QUAKE__\\n- A와 같은 DB·같은 키 재사용",
+        "height": 112,
+        "width": 892
+      },
+      "id": "22a415f0-967a-431a-b264-2068ef91de95",
+      "name": "설정 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.notion.com/v1/blocks/{{ $('Digest Exists Query').item.json.results[0].id }}/children",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __NOTION_TOKEN__"
+            },
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"children\": [\n    { \"object\": \"block\", \"type\": \"paragraph\", \"paragraph\": { \"rich_text\": [{ \"text\": { \"content\": {{ JSON.stringify($('Groq Summary').item.json.choices[0].message.content) }} } }] } }\n  ]\n}",
+        "options": {}
+      },
+      "id": "e02438a9-eef8-41a1-a869-d98a1bd3c0ee",
+      "name": "Append Blocks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1888,
+        448
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const quakes = $('Filter 4.5-5.9').all();\n\nconst list = quakes.map(function (item) {\n  const p = item.json.properties || {};\n  const mag = (p.mag == null) ? \"?\" : p.mag;\n  const place = (p.place == null) ? \"\" : p.place;\n  return \"M\" + mag + \" \" + place;\n}).join(\", \");\n\nconst prompt = \"오늘 규모 4.5~5.9 지진 목록: \" + list + \". 하루 전체를 3줄 개요로 요약. 한반도 인근 지진이 있으면 먼저 언급.\";\n\nreturn [{ json: { prompt: prompt } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        304
+      ],
+      "id": "e56f0765-6794-4dab-a610-a39d2ab55e6c",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Daily 9am": {
+      "main": [
+        [
+          {
+            "node": "USGS Fetch (day)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "USGS Fetch (day)": {
+      "main": [
+        [
+          {
+            "node": "Split Quakes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Quakes": {
+      "main": [
+        [
+          {
+            "node": "Flag Near Korea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag Near Korea": {
+      "main": [
+        [
+          {
+            "node": "Filter 4.5-5.9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter 4.5-5.9": {
+      "main": [
+        [
+          {
+            "node": "Notion Dedup Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion Dedup Query": {
+      "main": [
+        [
+          {
+            "node": "Is New?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New?": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Day": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Summary": {
+      "main": [
+        [
+          {
+            "node": "Digest Exists Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest Exists Query": {
+      "main": [
+        [
+          {
+            "node": "Digest Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest Exists?": {
+      "main": [
+        [
+          {
+            "node": "Create Digest Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Blocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Digest Page": {
+      "main": [
+        [
+          {
+            "node": "Discord Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Blocks": {
+      "main": [
+        [
+          {
+            "node": "Discord Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Groq Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "V5FVNPYq6l3zhRKW",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "0afa3a85-77f6-4426-8d40-eecc815fab8f",
+  "meta": {
+    "instanceId": "c14fd0570f58f0b4da13f10e4ddec640b38a125b5565e2957b29e99ca31ad637"
+  },
+  "nodeGroups": [],
+  "id": "awbFwphQYwADNNEx",
+  "tags": []
+}

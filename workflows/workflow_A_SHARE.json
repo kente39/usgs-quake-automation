@@ -1,0 +1,563 @@
+{
+  "name": "A · USGS 개별 6.0+ (실패 대응)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "4f8aa448-a4eb-4b10-b247-318a7a8c9e4a",
+      "name": "Schedule 5min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1232,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_hour.geojson",
+        "options": {}
+      },
+      "id": "2f475cee-2bcf-4b4f-941d-fa0291a3d4d5",
+      "name": "USGS Fetch (hour)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1008,
+        784
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "features",
+        "options": {}
+      },
+      "id": "92cf6af7-c8f1-452e-9868-317a85b10f46",
+      "name": "Split Quakes",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 한반도 중심과의 거리(km)·인근 플래그\nconst KOR={lat:36.5,lon:127.9};const R=6371,toRad=d=>d*Math.PI/180;\nfor(const item of $input.all()){\n  const c=item.json.geometry?.coordinates||[0,0,0];const [lon,lat]=c;\n  const a=Math.sin(toRad(lat-KOR.lat)/2)**2+Math.cos(toRad(KOR.lat))*Math.cos(toRad(lat))*Math.sin(toRad(lon-KOR.lon)/2)**2;\n  const dist=2*R*Math.asin(Math.sqrt(a));\n  item.json.distanceKm=Math.round(dist);item.json.nearKorea=dist<=1500;item.json.depthKm=c[2];\n}\nreturn $input.all();"
+      },
+      "id": "f234a9b5-11b6-49c4-b1c7-849cfc4d774e",
+      "name": "Flag Near Korea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.properties.mag }}",
+              "rightValue": 6,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "id": "e683bd18-78a9-4643-a353-febfc6da99d1"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "10056f53-e1c6-43a5-a9ee-734e11546670",
+      "name": "Filter M6+",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/databases/__NOTION_QUAKE_DB_ID__/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __NOTION_TOKEN__"
+            },
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filter\": { \"property\": \"Event ID\", \"rich_text\": { \"equals\": \"{{ $json.id }}\" } },\n  \"page_size\": 1\n}",
+        "options": {}
+      },
+      "id": "965aaf53-39c4-4578-adc7-89af02031828",
+      "name": "Notion Dedup Query",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -144,
+        768
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.results.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "id": "d3ecf478-bc21-4c2b-874c-34c21847aff3"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f168abc2-6970-4a54-b9d5-9a5acc582ea1",
+      "name": "Is New?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        112,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __GROQ_KEY__"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"너는 지진 속보 요약가다. 반드시 한국어로 정확히 3줄만 출력한다. 각 줄은 완결된 한 문장.\" },\n    { \"role\": \"user\", \"content\": \"규모 {{ $json.properties.mag }}, 위치 {{ $json.properties.place }}, 깊이 {{ $json.depthKm }}km, 한반도까지 {{ $json.distanceKm }}km, 쓰나미 {{ $json.properties.tsunami }}. 3줄 요약.\" }\n  ]\n}",
+        "options": {}
+      },
+      "id": "b14c7f14-8707-4067-a7ba-2b8fd2bc6d4b",
+      "name": "Groq Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        352,
+        752
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer __NOTION_TOKEN__"
+            },
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"parent\": { \"database_id\": \"__NOTION_QUAKE_DB_ID__\" },\n  \"properties\": {\n    \"Name\": { \"title\": [{ \"text\": { \"content\": \"M{{ $('Flag Near Korea').item.json.properties.mag }} · {{ $('Flag Near Korea').item.json.properties.place }}\" } }] },\n    \"Event ID\": { \"rich_text\": [{ \"text\": { \"content\": \"{{ $('Flag Near Korea').item.json.id }}\" } }] },\n    \"Magnitude\": { \"number\": {{ $('Flag Near Korea').item.json.properties.mag }} },\n    \"Near Korea\": { \"checkbox\": {{ $('Flag Near Korea').item.json.nearKorea }} },\n    \"Category\": { \"select\": { \"name\": \"개별(6.0+)\" } }\n  },\n  \"children\": [ { \"object\": \"block\", \"type\": \"callout\", \"callout\": { \"rich_text\": [{ \"text\": { \"content\": \"{{ $('Groq Summary').item.json.choices[0].message.content }}\" } }] } } ]\n}",
+        "options": {}
+      },
+      "id": "d1b809e3-088c-498b-b38f-669f36864a2b",
+      "name": "Create Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        752
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__DISCORD_WEBHOOK_QUAKE__",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"{{ $('Flag Near Korea').item.json.nearKorea ? '\\ud83c\\uddf0\\ud83c\\uddf7 한반도 인근! ' : '' }}M{{ $('Flag Near Korea').item.json.properties.mag }} 지진\",\n  \"embeds\": [{ \"title\": \"{{ $('Flag Near Korea').item.json.properties.place }}\", \"description\": \"{{ $('Groq Summary').item.json.choices[0].message.content }}\", \"url\": \"{{ $('Create Page').item.json.url }}\" }]\n}",
+        "options": {}
+      },
+      "id": "a1b14795-f848-43d6-9078-0a53429d20a2",
+      "name": "Discord Notify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        752
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "content": "## A · 개별 6.0+ (Groq · 실패 대응 포함)\\n- 재시도: 모든 HTTP 노드 Retry On Fail(최대 5회)\\n- 요약 실패 → Summary OK? → 에러 채널 알림(대체 경로)\\n- 저장 실패 → Save OK? → 요약 원문을 에러 채널에 임시 적재(대체 경로)\\n- 교체: __GROQ_KEY__ / __NOTION_TOKEN__ / __NOTION_QUAKE_DB_ID__ / __DISCORD_WEBHOOK_QUAKE__ / __DISCORD_WEBHOOK_ERROR__\\n- 전역 크래시는 별도 Error Handler 워크플로우가 담당 (Settings ▸ Error Workflow)",
+        "height": 150,
+        "width": 924
+      },
+      "id": "f26ebef0-53ab-4a49-a563-9706728ab7ab",
+      "name": "설정 안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Groq Summary').item.json.choices?.[0]?.message?.content || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "id": "chk-summary-1"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "summary-ok",
+      "name": "Summary OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        352,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__DISCORD_WEBHOOK_ERROR__",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"\\u26a0\\ufe0f [요약 실패] M{{ $('Flag Near Korea').item.json.properties.mag }} {{ $('Flag Near Korea').item.json.properties.place }} — Groq 요약이 비어 있어 원자료만 알립니다.\"\n}",
+        "options": {}
+      },
+      "id": "summary-fail-alert",
+      "name": "Summary Fail Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        1080
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__DISCORD_WEBHOOK_ERROR__",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"\\ud83d\\uddc4\\ufe0f [저장 실패 대체적재] Notion 저장 실패. 아래 요약을 임시 보관합니다.\\n**{{ $('Flag Near Korea').item.json.properties.place }} (M{{ $('Flag Near Korea').item.json.properties.mag }})**\\n{{ $('Groq Summary').item.json.choices[0].message.content }}\"\n}",
+        "options": {}
+      },
+      "id": "save-fail-fallback",
+      "name": "Save Fail Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        900
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.error || $json.object || 'ok' }}",
+              "rightValue": "page",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "chk-save-1"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "save-ok",
+      "name": "Save OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        752
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule 5min": {
+      "main": [
+        [
+          {
+            "node": "USGS Fetch (hour)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "USGS Fetch (hour)": {
+      "main": [
+        [
+          {
+            "node": "Split Quakes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Quakes": {
+      "main": [
+        [
+          {
+            "node": "Flag Near Korea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag Near Korea": {
+      "main": [
+        [
+          {
+            "node": "Filter M6+",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter M6+": {
+      "main": [
+        [
+          {
+            "node": "Notion Dedup Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion Dedup Query": {
+      "main": [
+        [
+          {
+            "node": "Is New?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New?": {
+      "main": [
+        [
+          {
+            "node": "Groq Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Summary": {
+      "main": [
+        [
+          {
+            "node": "Summary OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Page": {
+      "main": [
+        [
+          {
+            "node": "Save OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary OK?": {
+      "main": [
+        [
+          {
+            "node": "Create Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Summary Fail Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save OK?": {
+      "main": [
+        [
+          {
+            "node": "Discord Notify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Fail Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}

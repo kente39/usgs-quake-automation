@@ -1,0 +1,18 @@
+# 시크릿 (실수 방지)
+.env
+.env.*
+*secret*
+*token*
+*credential*
+*.key
+# 마스킹 안 된 원본 캡처를 여기 두면 자동 제외
+images/**/raw/
+images/**/_unmasked/
+
+# OS / 편집기
+.DS_Store
+Thumbs.db
+desktop.ini
+*~
+.vscode/
+.idea/
